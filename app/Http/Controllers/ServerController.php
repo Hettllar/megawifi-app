@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Server;
+use App\Services\SshService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 
@@ -153,59 +154,22 @@ class ServerController extends Controller
     // ================================================================
     // اختبار الاتصال
     // ================================================================
-    public function testConnection(Server $server)
+    public function testConnection(Server $server, SshService $sshService)
     {
-        try {
-            $password = $server->decrypted_password;
-            $host = $server->hostname;
-            $port = $server->ssh_port;
-            $user = $server->ssh_username;
+        $result = $sshService->testConnection($server);
 
-            // اختبار الاتصال عبر SSH باستخدام timeout
-            $cmd = "ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 -o PasswordAuthentication=yes "
-                 . "-p {$port} {$user}@{$host} 'uname -a; uptime; free -h | head -2' 2>&1";
-
-            // نستخدم sshpass إذا كانت متاحة
-            if (!empty($password)) {
-                $escaped = escapeshellarg($password);
-                $cmd = "sshpass -p {$escaped} ssh -o StrictHostKeyChecking=no -o ConnectTimeout=5 "
-                     . "-p {$port} {$user}@{$host} 'uname -a; uptime; free -h | head -2' 2>&1";
-            }
-
-            exec($cmd, $output, $returnCode);
-
-            if ($returnCode === 0) {
-                $server->update([
-                    'status'          => 'online',
-                    'last_seen'       => now(),
-                    'connection_errors' => 0,
-                    'last_error'      => null,
-                    'last_checked_at' => now(),
-                    'os_info'         => $output[0] ?? null,
-                ]);
-
-                return response()->json([
-                    'success' => true,
-                    'message' => 'الاتصال ناجح',
-                    'info'    => implode("\n", $output),
-                ]);
-            } else {
-                throw new \Exception(implode("\n", $output));
-            }
-        } catch (\Exception $e) {
-            $server->update([
-                'status'            => 'offline',
-                'connection_errors' => $server->connection_errors + 1,
-                'last_error'        => $e->getMessage(),
-                'last_error_at'     => now(),
-                'last_checked_at'   => now(),
-            ]);
-
+        if ($result['success']) {
             return response()->json([
-                'success' => false,
-                'message' => 'فشل الاتصال: ' . $e->getMessage(),
-            ], 422);
+                'success' => true,
+                'message' => 'الاتصال ناجح',
+                'info'    => $result['output'],
+            ]);
         }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'فشل الاتصال: ' . $result['error'],
+        ], 422);
     }
 
     // ================================================================

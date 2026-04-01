@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\CheckExpiredSubscriptions;
+use App\Jobs\CheckServersHealth;
 use App\Jobs\CheckUsageLimit;
 use App\Jobs\DailyRefreshAllUsers;
 use App\Jobs\DisableExpiredUsers;
@@ -91,3 +92,8 @@ Schedule::job(new \App\Jobs\BackupRouters)->dailyAt('03:00')->name('backup-route
 // خفيف: يقرأ من active_sessions فقط بدون اتصال بالراوترات
 // ===================================================================
 Schedule::job(new \App\Jobs\LogSessionIPs)->everyThirtyMinutes()->name('log-session-ips');
+
+// ===================================================================
+// فحص حالة اتصال السيرفرات - كل 5 دقائق
+// ===================================================================
+Schedule::job(new CheckServersHealth)->everyFiveMinutes()->name('check-servers-health');
